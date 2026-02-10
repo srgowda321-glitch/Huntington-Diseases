@@ -1,0 +1,78 @@
+setwd("/Volumes/bioinformaticslab/2025_HSBC/SGowda")
+if (!requireNamespace("BiocManager", quietly = TRUE))install.packages("BiocManager")
+BiocManager::install("DESeq2")
+library(DESeq2)
+file.list <- list.files( path = "./", pattern = "*ReadsPerGene.out.tab$")
+counts.files <- lapply(file.list, read.table, skip = 4)
+counts <- as.data.frame(sapply( counts.files, function(x)x[ ,2] ) )
+colnames(counts) <- file.list
+row.names(counts) <- counts.files[[1]]$V1
+condition <- c(rep("Control",3), rep("Disease",3))
+sampleTable <- data.frame(sampleName = file.list, condition = condition)                 
+dds <- DESeqDataSetFromMatrix(countData = counts, colData = sampleTable, design = ~ condition)
+output <- DESeq(dds)
+results_Control_Disease <- results(output,contrast=c("condition","Disease","Control"))
+results_Control_Disease_PValue <- results_Control_Disease[order(results_Control_Disease$padj),]
+head(results_Control_Disease_PValue)
+write.csv(as.data.frame(results_Control_Disease_PValue),file="Control_Disease_DE.csv")
+BiocManager::install("AnnotationDbi")
+BiocManager::install("org.Hs.eg.db")
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+Disease_Control <- read.table("Control_Disease_DE.csv", header = TRUE, sep =',')
+IDs <- c(Disease_Control$X)
+Disease_Control$Symbol <- mapIds(org.Hs.eg.db, IDs, 'SYMBOL', 'ENSEMBL')
+rownames(Disease_Control) <- Disease_Control$X
+write.csv(as.data.frame(Disease_Control), file="Control_Disease_DE_GeneIDs.csv", sep =',')
+vsd
+ <- vst(dds, blind=FALSE)
+plotPCA(vsd,intgroup=c("condition"))
+plotMA(results_Control_Disease,ylim=c(-10,10))
+BiocManager::install("EnhancedVolcano")
+library(EnhancedVolcano)
+EnhancedVolcano(results_Control_Disease, lab 
+              = Disease_Control$Symbol, x = 
+                  "log2FoldChange", y = "padj", pCutoff = 0.05, 
+                FCcutoff = 1.5, pointSize = 1.5, labSize = 3.0, 
+                title = "Disease vs Control", xlim = c(-10,10), 
+                ylim = c(0,10))
+install.packages("pheatmap")
+library("pheatmap")
+rld <- rlog(dds, blind=FALSE)
+topgenes <- head(rownames(results_Control_Disease_PValue),20)
+topgenes_symbols <- Disease_Control[topgenes,]
+mat <- assay(rld)[topgenes,]
+mat <- mat - rowMeans(mat)
+rownames(mat) <- topgenes_symbols$Symbol
+df <- as.data.frame(colData(dds)[,c("sampleName")])
+colnames(df) <- "sampleName"
+row.names(df) <- sampleTable$Condition
+pheatmap(mat, annotation_col=df, cluster_rows=TRUE, show_rownames=TRUE, cluster_cols=TRUE, show_colnames=FALSE)
+plotCounts(dds,gene=which.min(results_Control_Disease$padj), intgroup="condition")
+plotCounts(dds,gene="ENSG00000223972", intgroup="condition")
+install.packages("pheatmap")
+library("pheatmap")
+rld <- rlog(dds, blind=FALSE)
+topgenes <- head(rownames(results_Control_Disease_PValue),20)
+topgenes_symbols <- Disease_Control[topgenes,]
+mat <- assay(rld)[topgenes,]
+mat <- mat - rowMeans(mat)
+rownames(mat) <- topgenes_symbols$Symbol
+df <- as.data.frame(colData(dds)[,c("condition")])
+colnames(df) <- "Condition"
+row.names(df) <- sampleTable$sampleName
+pheatmap(mat, annotation_col=df, show_colnames=FALSE, cluster_rows=TRUE, show_rownames=TRUE, cluster_cols=TRUE)
+plotCounts(dds, gene=which.min(results_Control_Disease$padj),intgroup="condition")
+
+BiocManager::install("dplyr")
+library(dplyr)
+SE.MATS.JCEC <- read.delim("./SE.MATS.JCEC.txt")
+filtered_SE <- SE.MATS.JCEC %>%
+filter(abs(SE.MATS.JCEC$IncLevelDifference) > 0.1 & SE.MATS.JCEC$FDR < 0.05)
+getwd()
+setwd("/Volumes/bioinformaticslab/2025_HSBC/SGowda/Alternative_Splicing_Analysis")
+write.csv(filtered_SE, file = "significant_events_SE.csv")
+BiocManager::install("maser")
+library(maser)
+Disease <- maser("./", c("Disease", "Control"), 
+                 ftype ="JCEC")
